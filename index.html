@@ -50,6 +50,20 @@
       transform: rotate(180deg);
     }
 
+    /* Strong active item card styling in Checkout mode */
+    .item-active {
+      background: linear-gradient(90deg, #fef9c3 0%, #eff6ff 100%);
+      border-left: 5px solid #005DAA;
+      border-top: 1px solid #93c5fd;
+      border-right: 1px solid #93c5fd;
+      border-bottom: 1px solid #93c5fd;
+      box-shadow:
+        0 8px 18px -4px rgba(0, 93, 170, 0.2),
+        0 2px 6px -1px rgba(0, 93, 170, 0.1);
+      transform: scale(1.015);
+      transition: all 0.25s ease;
+    }
+
     /* Subtle pop animation for new guess rows */
     @keyframes slideIn {
       from {
@@ -63,6 +77,15 @@
     }
     .animate-guess {
       animation: slideIn 0.2s ease-out forwards;
+    }
+
+    /* Gentle pulse for the NOW GUESSING badge */
+    @keyframes badgePulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.78; }
+    }
+    .animate-badge {
+      animation: badgePulse 1.8s ease-in-out infinite;
     }
 
     /* Remove native number input spinners */
@@ -192,8 +215,8 @@
 
         <!-- Guess History Rows -->
         <div class="flex items-center justify-between text-[10px] font-receipt font-bold text-slate-400 uppercase mb-1.5 px-1">
-          <span>Your Guesses</span>
-          <span id="guesses-counter">0 / 6</span>
+          <span id="guesses-label">Your Guesses</span>
+          <span id="guesses-counter">0 / 5</span>
         </div>
 
         <div id="guesses-list" class="flex flex-col gap-1.5 min-h-[120px]">
@@ -202,6 +225,18 @@
 
         <!-- Input Form (Active Play) -->
         <form id="guess-form" class="mt-4" novalidate>
+          <!-- Active Item Banner (Shown in Checkout / 5-item cart mode above input) -->
+          <div
+            id="active-item-banner"
+            class="hidden mb-2.5 px-3 py-2 rounded-xl bg-amber-50 border-2 border-[#005DAA]/80 flex items-center gap-2 shadow-xs"
+          >
+            <span class="px-1.5 py-0.5 rounded bg-[#005DAA] text-white text-[10px] font-extrabold uppercase tracking-wide shrink-0">
+              <span id="banner-step">1</span>/<span id="banner-total">5</span>
+            </span>
+            <span id="banner-icon" class="text-base shrink-0">🛒</span>
+            <span id="banner-name" class="text-xs font-extrabold text-slate-900 truncate flex-1">Loading item...</span>
+          </div>
+
           <div class="flex items-stretch gap-2">
             <div class="relative flex-1">
               <span class="absolute left-3.5 top-1/2 -translate-y-1/2 font-receipt font-bold text-slate-400 text-base">$</span>
@@ -311,25 +346,25 @@
       <button id="close-help" type="button" aria-label="Close" class="absolute top-3 right-3 w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 font-bold">✕</button>
       <h2 class="text-lg font-black text-slate-900 mb-2">How to Play COSTCODLE.CA</h2>
       <p class="text-sm text-slate-600 leading-relaxed mb-3">
-        Guess the total <strong>CAD price</strong> (before tax) in <strong>6 tries</strong>.
+        Guess real Costco Canada <strong>CAD prices</strong> (before tax).
       </p>
       <ul class="space-y-2 text-xs text-slate-700 mb-4">
         <li class="flex items-start gap-2">
           <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold shrink-0">WIN</span>
-          <span>Within <strong>5%</strong> of the actual total price!</span>
+          <span>Within <strong>5%</strong> of the actual price!</span>
         </li>
         <li class="flex items-start gap-2">
           <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold shrink-0">CLOSE</span>
-          <span>Within <strong>25%</strong> — follow the <strong>↑ Higher</strong> or <strong>↓ Lower</strong> arrow.</span>
+          <span>Within <strong>25%</strong> — check the <strong>↑ Higher</strong> or <strong>↓ Lower</strong> arrow.</span>
         </li>
         <li class="flex items-start gap-2">
           <span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-bold shrink-0">FAR</span>
           <span>More than <strong>25%</strong> away from the actual price.</span>
         </li>
       </ul>
-      <div class="bg-slate-50 rounded-xl p-3 text-xs text-slate-600 space-y-1">
-        <div><strong>Checkout (5):</strong> Daily 5-item cart total (default).</div>
-        <div><strong>Classic:</strong> Daily single item price.</div>
+      <div class="bg-slate-50 rounded-xl p-3 text-xs text-slate-600 space-y-1.5">
+        <div><strong>Checkout (5):</strong> Guess each item's price one by one in a 5-item cart. The highlighted row shows what you're guessing right now!</div>
+        <div><strong>Classic:</strong> Daily single item price in 6 tries.</div>
         <div><strong>Unlimited:</strong> Endless random 1-item & 5-item rounds.</div>
       </div>
     </div>
@@ -426,16 +461,17 @@
       /* ------------------------------------------------------------------
        * 2. CONSTANTS & STATE
        * ------------------------------------------------------------------ */
-      const MAX_GUESSES = 6;
+      const CLASSIC_MAX_GUESSES = 6;
       const WIN_THRESHOLD_PCT = 5;    // Within 5% wins
       const CLOSE_THRESHOLD_PCT = 25; // Within 25% is yellow/close
-      const STORAGE_PREFIX = "costcodle_ca_v2_";
+      const STORAGE_PREFIX = "costcodle_ca_v3_";
       const EPOCH_UTC_MS = Date.UTC(2026, 0, 1); // Jan 1, 2026 UTC
 
       let currentMode = "checkout"; // DEFAULT MODE: Checkout (5-item cart)
+      let isCartMode = true;        // true when playing 5-item sequential checkout
       let currentItems = [];
-      let targetCents = 0;
-      let guesses = []; // Array of { cents, status: 'win'|'close'|'far', dir: 'exact'|'up'|'down' }
+      let targetCents = 0;          // Total cart cents or single item cents
+      let guesses = [];             // Array of { cents, actualCents, status: 'win'|'close'|'far', dir: 'exact'|'up'|'down' }
       let gameOver = false;
       let gameWon = false;
       let unlimitedSeed = Math.floor(Math.random() * 1000000);
@@ -541,13 +577,14 @@
         if (diffCents * 100 <= actualCents * WIN_THRESHOLD_PCT) {
           return {
             cents: guessCents,
+            actualCents: actualCents,
             status: "win",
             dir: guessCents === actualCents ? "exact" : guessCents < actualCents ? "up" : "down"
           };
         }
         const status = diffCents * 100 <= actualCents * CLOSE_THRESHOLD_PCT ? "close" : "far";
         const dir = guessCents < actualCents ? "up" : "down";
-        return { cents: guessCents, status: status, dir: dir };
+        return { cents: guessCents, actualCents: actualCents, status: status, dir: dir };
       }
 
       /* ------------------------------------------------------------------
@@ -560,9 +597,15 @@
       const receiptDate = document.getElementById("receipt-date");
       const receiptPuzzleNum = document.getElementById("receipt-puzzle-num");
       const itemsContainer = document.getElementById("items-container");
+      const guessesLabel = document.getElementById("guesses-label");
       const guessesCounter = document.getElementById("guesses-counter");
       const guessesList = document.getElementById("guesses-list");
       const guessForm = document.getElementById("guess-form");
+      const activeItemBanner = document.getElementById("active-item-banner");
+      const bannerStep = document.getElementById("banner-step");
+      const bannerTotal = document.getElementById("banner-total");
+      const bannerIcon = document.getElementById("banner-icon");
+      const bannerName = document.getElementById("banner-name");
       const guessInput = document.getElementById("guess-input");
       const inputError = document.getElementById("input-error");
       const resultBox = document.getElementById("result-box");
@@ -596,44 +639,156 @@
         });
       }
 
-      function renderItems() {
+      function renderItems(shouldAutoScroll) {
         itemsContainer.innerHTML = "";
+        const activeIndex = isCartMode && !gameOver ? guesses.length : -1;
+        let activeRowEl = null;
+
         currentItems.forEach(function (item, idx) {
           const row = document.createElement("div");
-          row.className = "flex items-center gap-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80";
-          const priceDisplay = gameOver
-            ? `<span class="font-receipt font-bold text-xs text-slate-700 shrink-0">${formatCAD(item.priceCents)}</span>`
-            : `<span class="font-receipt font-bold text-xs text-slate-300 shrink-0">$?.??</span>`;
 
-          row.innerHTML = `
-            <div class="w-10 h-10 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-xl shrink-0 shadow-xs">
-              ${item.icon}
-            </div>
-            <div class="flex-1 min-w-0">
-              <div class="text-xs sm:text-[13px] font-bold text-slate-800 leading-snug">
-                ${currentItems.length > 1 ? `<span class="text-slate-400 font-receipt mr-1">${idx + 1}.</span>` : ""}${item.name}
+          if (isCartMode) {
+            const guessObj = guesses[idx];
+            const isCompleted = Boolean(guessObj);
+            const isActive = idx === activeIndex;
+
+            if (isActive) {
+              // Strongly highlighted active item
+              row.className = "flex items-center gap-3 p-3 rounded-xl item-active relative";
+              row.innerHTML = `
+                <div class="w-11 h-11 rounded-lg bg-white border-2 border-[#005DAA]/40 flex items-center justify-center text-2xl shrink-0 shadow-xs">
+                  ${item.icon}
+                </div>
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-center gap-1.5 mb-0.5 flex-wrap">
+                    <span class="px-1.5 py-0.5 rounded bg-[#E31837] text-white text-[9px] font-black tracking-wider uppercase animate-badge">
+                      NOW GUESSING
+                    </span>
+                    <span class="text-[10px] font-bold text-[#005DAA] uppercase">
+                      Item ${idx + 1} of ${currentItems.length}
+                    </span>
+                  </div>
+                  <div class="text-xs sm:text-[13px] font-extrabold text-slate-900 leading-snug">
+                    ${item.name}
+                  </div>
+                  <div class="text-[10px] font-semibold text-slate-500 uppercase tracking-wide mt-0.5">
+                    ${item.category} • ${item.source}
+                  </div>
+                </div>
+                <span class="font-receipt font-extrabold text-xs text-[#005DAA] shrink-0">$?.??</span>
+              `;
+              activeRowEl = row;
+            } else if (isCompleted) {
+              // Subtly dimmed completed item with actual vs guessed price & status badge
+              const isWin = guessObj.status === "win";
+              const isClose = guessObj.status === "close";
+              const statusBadge = isWin
+                ? `<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9px] font-extrabold">✓ WIN</span>`
+                : isClose
+                ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-extrabold">CLOSE</span>`
+                : `<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[9px] font-extrabold">MISS</span>`;
+
+              const diffCents = guessObj.cents - item.priceCents;
+              const diffSign = diffCents > 0 ? "+" : "";
+              const diffText = diffCents === 0 ? "EXACT" : `${diffSign}${formatCAD(diffCents)}`;
+
+              row.className = "flex items-center gap-3 p-2.5 rounded-xl bg-slate-50/80 border border-slate-200/80 opacity-80";
+              row.innerHTML = `
+                <div class="w-9 h-9 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-lg shrink-0 grayscale-[20%]">
+                  ${item.icon}
+                </div>
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-center gap-1.5 mb-0.5">
+                    ${statusBadge}
+                    <span class="text-[10px] font-receipt text-slate-500">Guess: ${formatCAD(guessObj.cents)}</span>
+                  </div>
+                  <div class="text-xs font-semibold text-slate-600 leading-snug truncate">
+                    ${idx + 1}. ${item.name}
+                  </div>
+                </div>
+                <div class="text-right shrink-0">
+                  <div class="font-receipt font-bold text-xs text-slate-800">${formatCAD(item.priceCents)}</div>
+                  <div class="font-receipt text-[9px] font-bold ${isWin ? "text-emerald-700" : isClose ? "text-amber-700" : "text-rose-600"}">${diffText}</div>
+                </div>
+              `;
+            } else {
+              // Upcoming (not-yet-guessed) item subtly muted
+              row.className = "flex items-center gap-3 p-2.5 rounded-xl bg-slate-50/40 border border-dashed border-slate-200 opacity-55";
+              row.innerHTML = `
+                <div class="w-9 h-9 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-lg shrink-0 grayscale-[40%]">
+                  ${item.icon}
+                </div>
+                <div class="flex-1 min-w-0">
+                  <div class="text-xs font-semibold text-slate-500 leading-snug">
+                    <span class="text-slate-400 font-receipt mr-1">${idx + 1}.</span>${item.name}
+                  </div>
+                  <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wide mt-0.5">
+                    Up next • ${item.category}
+                  </div>
+                </div>
+                <span class="font-receipt font-bold text-xs text-slate-300 shrink-0">$?.??</span>
+              `;
+            }
+          } else {
+            // Classic / Single-item layout
+            row.className = "flex items-center gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200/80";
+            const priceDisplay = gameOver
+              ? `<span class="font-receipt font-bold text-xs text-slate-800 shrink-0">${formatCAD(item.priceCents)}</span>`
+              : `<span class="font-receipt font-bold text-xs text-slate-300 shrink-0">$?.??</span>`;
+
+            row.innerHTML = `
+              <div class="w-11 h-11 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-2xl shrink-0 shadow-xs">
+                ${item.icon}
               </div>
-              <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wide mt-0.5">
-                ${item.category} • ${item.source}
+              <div class="flex-1 min-w-0">
+                <div class="text-xs sm:text-[13px] font-bold text-slate-800 leading-snug">
+                  ${item.name}
+                </div>
+                <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wide mt-0.5">
+                  ${item.category} • ${item.source}
+                </div>
               </div>
-            </div>
-            ${priceDisplay}
-          `;
+              ${priceDisplay}
+            `;
+          }
+
           itemsContainer.appendChild(row);
         });
+
+        // Smoothly scroll newly active Checkout item into view when advancing
+        if (shouldAutoScroll && activeRowEl && typeof activeRowEl.scrollIntoView === "function") {
+          setTimeout(function () {
+            activeRowEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          }, 80);
+        }
+      }
+
+      function renderActiveBanner() {
+        if (isCartMode && !gameOver && guesses.length < currentItems.length) {
+          const item = currentItems[guesses.length];
+          bannerStep.textContent = String(guesses.length + 1);
+          bannerTotal.textContent = String(currentItems.length);
+          bannerIcon.textContent = item.icon;
+          bannerName.textContent = item.name;
+          activeItemBanner.classList.remove("hidden");
+        } else {
+          activeItemBanner.classList.add("hidden");
+        }
       }
 
       function renderGuesses() {
-        guessesCounter.textContent = guesses.length + " / " + MAX_GUESSES;
+        const totalSlots = isCartMode ? currentItems.length : CLASSIC_MAX_GUESSES;
+        guessesLabel.textContent = isCartMode ? "Item Results" : "Your Guesses";
+        guessesCounter.textContent = guesses.length + " / " + totalSlots;
         guessesList.innerHTML = "";
 
-        for (let i = 0; i < MAX_GUESSES; i++) {
+        for (let i = 0; i < totalSlots; i++) {
           const g = guesses[i];
           const slot = document.createElement("div");
 
           if (!g) {
             slot.className = "h-10 rounded-xl border border-dashed border-slate-200 bg-slate-50/50 flex items-center justify-center font-receipt text-xs text-slate-300";
-            slot.textContent = "—";
+            slot.textContent = isCartMode ? `Item ${i + 1} pending` : "—";
           } else {
             let colorClasses = "bg-rose-50 border-rose-200 text-rose-800";
             let badgeText = "FAR";
@@ -649,9 +804,10 @@
             if (g.dir === "up") arrowText = "↑ HIGHER";
             if (g.dir === "down") arrowText = "↓ LOWER";
 
+            const prefix = isCartMode ? `#${i + 1} • ` : "";
             slot.className = `h-10 px-3 rounded-xl border flex items-center justify-between font-receipt text-xs sm:text-sm font-bold animate-guess ${colorClasses}`;
             slot.innerHTML = `
-              <span>${formatCAD(g.cents)}</span>
+              <span>${prefix}${formatCAD(g.cents)}</span>
               <span class="text-[11px] font-extrabold tracking-wide">${badgeText} • ${arrowText}</span>
             `;
           }
@@ -670,25 +826,42 @@
         resultBox.classList.remove("hidden");
         shareToast.classList.add("hidden");
 
-        if (gameWon) {
-          resultBox.className = "mt-4 p-3.5 rounded-xl border border-emerald-200 bg-emerald-50 text-center";
-          resultTitle.textContent = "🎉 Checkout Approved!";
-          resultTitle.className = "text-base font-black tracking-tight text-emerald-900";
+        if (isCartMode) {
+          const winsCount = guesses.filter(function (g) { return g.status === "win"; }).length;
+          const totalGuessedCents = guesses.reduce(function (sum, g) { return sum + g.cents; }, 0);
+          const pctOff = ((Math.abs(totalGuessedCents - targetCents) / targetCents) * 100).toFixed(1);
+
+          if (gameWon) {
+            resultBox.className = "mt-4 p-3.5 rounded-xl border border-emerald-200 bg-emerald-50 text-center";
+            resultTitle.textContent = `🎉 Cart Complete! ${winsCount}/${currentItems.length} Correct`;
+            resultTitle.className = "text-base font-black tracking-tight text-emerald-900";
+          } else {
+            resultBox.className = "mt-4 p-3.5 rounded-xl border border-amber-200 bg-amber-50 text-center";
+            resultTitle.textContent = `🧾 Cart Complete! ${winsCount}/${currentItems.length} Correct`;
+            resultTitle.className = "text-base font-black tracking-tight text-amber-900";
+          }
+
+          resultPrice.textContent = `Actual Cart Total: ${formatCAD(targetCents)} CAD`;
+          resultDiff.textContent = `Your Total Guess: ${formatCAD(totalGuessedCents)} (${pctOff}% off overall)`;
         } else {
-          resultBox.className = "mt-4 p-3.5 rounded-xl border border-rose-200 bg-rose-50 text-center";
-          resultTitle.textContent = "🧾 Out of Guesses!";
-          resultTitle.className = "text-base font-black tracking-tight text-rose-900";
-        }
+          if (gameWon) {
+            resultBox.className = "mt-4 p-3.5 rounded-xl border border-emerald-200 bg-emerald-50 text-center";
+            resultTitle.textContent = "🎉 Checkout Approved!";
+            resultTitle.className = "text-base font-black tracking-tight text-emerald-900";
+          } else {
+            resultBox.className = "mt-4 p-3.5 rounded-xl border border-rose-200 bg-rose-50 text-center";
+            resultTitle.textContent = "🧾 Out of Guesses!";
+            resultTitle.className = "text-base font-black tracking-tight text-rose-900";
+          }
 
-        const label = currentItems.length > 1 ? "Total Cart Price" : "Actual Price";
-        resultPrice.textContent = label + ": " + formatCAD(targetCents) + " CAD";
-
-        const lastGuess = guesses[guesses.length - 1];
-        if (lastGuess) {
-          const pctOff = ((Math.abs(lastGuess.cents - targetCents) / targetCents) * 100).toFixed(1);
-          resultDiff.textContent = gameWon
-            ? `Solved in ${guesses.length}/${MAX_GUESSES} tries (${pctOff}% off)`
-            : `Closest final guess was ${formatCAD(lastGuess.cents)} (${pctOff}% off)`;
+          resultPrice.textContent = `Actual Price: ${formatCAD(targetCents)} CAD`;
+          const lastGuess = guesses[guesses.length - 1];
+          if (lastGuess) {
+            const pctOff = ((Math.abs(lastGuess.cents - targetCents) / targetCents) * 100).toFixed(1);
+            resultDiff.textContent = gameWon
+              ? `Solved in ${guesses.length}/${CLASSIC_MAX_GUESSES} tries (${pctOff}% off)`
+              : `Final guess was ${formatCAD(lastGuess.cents)} (${pctOff}% off)`;
+          }
         }
 
         if (currentMode === "unlimited") {
@@ -700,9 +873,10 @@
         }
       }
 
-      function renderAll() {
+      function renderAll(shouldAutoScroll) {
         updateTabStyles();
-        renderItems();
+        renderItems(Boolean(shouldAutoScroll));
+        renderActiveBanner();
         renderGuesses();
         renderPostGame();
       }
@@ -720,10 +894,12 @@
         receiptDate.textContent = todayStr;
 
         if (mode === "checkout") {
+          isCartMode = true;
           receiptSubtitle.textContent = "CHECKOUT MODE • 5-ITEM CART";
           receiptPuzzleNum.textContent = String(dayNum).padStart(3, "0");
           currentItems = pickUniqueItems(5, dayNum * 7919 + 101);
         } else if (mode === "classic") {
+          isCartMode = false;
           receiptSubtitle.textContent = "CLASSIC MODE • 1 ITEM";
           receiptPuzzleNum.textContent = String(dayNum).padStart(3, "0");
           currentItems = pickUniqueItems(1, dayNum * 4099 + 37);
@@ -731,10 +907,10 @@
           if (forceNewUnlimited) {
             unlimitedSeed = Math.floor(Math.random() * 10000000);
           }
-          const isCart = unlimitedSeed % 2 === 0;
-          receiptSubtitle.textContent = isCart ? "UNLIMITED • 5-ITEM CART" : "UNLIMITED • 1 ITEM";
+          isCartMode = unlimitedSeed % 2 === 0;
+          receiptSubtitle.textContent = isCartMode ? "UNLIMITED • 5-ITEM CART" : "UNLIMITED • 1 ITEM";
           receiptPuzzleNum.textContent = "∞";
-          currentItems = pickUniqueItems(isCart ? 5 : 1, unlimitedSeed);
+          currentItems = pickUniqueItems(isCartMode ? 5 : 1, unlimitedSeed);
         }
 
         targetCents = currentItems.reduce(function (sum, item) {
@@ -762,7 +938,7 @@
           }
         }
 
-        renderAll();
+        renderAll(false);
       }
 
       function handleGuessSubmit(e) {
@@ -781,18 +957,28 @@
         }
 
         const guessCents = Math.round(parsed * 100);
-        const result = evaluateGuess(guessCents, targetCents);
+        const expectedCents = isCartMode ? currentItems[guesses.length].priceCents : targetCents;
+        const result = evaluateGuess(guessCents, expectedCents);
         guesses.push(result);
         guessInput.value = "";
 
-        if (result.status === "win") {
-          gameWon = true;
-          gameOver = true;
-          saveStats(currentMode, true);
-        } else if (guesses.length >= MAX_GUESSES) {
-          gameWon = false;
-          gameOver = true;
-          saveStats(currentMode, false);
+        if (isCartMode) {
+          if (guesses.length >= currentItems.length) {
+            const winsCount = guesses.filter(function (g) { return g.status === "win"; }).length;
+            gameWon = winsCount >= 3; // Win Checkout if at least 3 of 5 items are within 5%
+            gameOver = true;
+            saveStats(currentMode, gameWon);
+          }
+        } else {
+          if (result.status === "win") {
+            gameWon = true;
+            gameOver = true;
+            saveStats(currentMode, true);
+          } else if (guesses.length >= CLASSIC_MAX_GUESSES) {
+            gameWon = false;
+            gameOver = true;
+            saveStats(currentMode, false);
+          }
         }
 
         if (currentMode !== "unlimited") {
@@ -803,7 +989,8 @@
           );
         }
 
-        renderAll();
+        // Trigger smooth auto-scroll to newly active item in Checkout mode
+        renderAll(isCartMode && !gameOver);
       }
 
       /* ------------------------------------------------------------------
@@ -818,7 +1005,14 @@
             ? `Classic #${dayNum}`
             : "Unlimited";
 
-        const score = gameWon ? `${guesses.length}/${MAX_GUESSES}` : `X/${MAX_GUESSES}`;
+        let score = "";
+        if (isCartMode) {
+          const winsCount = guesses.filter(function (g) { return g.status === "win"; }).length;
+          score = `${winsCount}/${currentItems.length}`;
+        } else {
+          score = gameWon ? `${guesses.length}/${CLASSIC_MAX_GUESSES}` : `X/${CLASSIC_MAX_GUESSES}`;
+        }
+
         const rows = guesses.map(function (g) {
           const color = g.status === "win" ? "🟩" : g.status === "close" ? "🟨" : "🟥";
           const arrow = g.dir === "exact" ? "✅" : g.dir === "up" ? "⬆️" : "⬇️";
