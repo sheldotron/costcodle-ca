@@ -1,0 +1,1024 @@
+<!DOCTYPE html>
+<html lang="en-CA">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>COSTCODLE.CA — Daily Costco Canada Price Guessing Game</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Space Mono for authentic receipt feel -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --costco-red: #E31837;
+      --costco-blue: #005DAA;
+      --receipt-bg: #fffdf9;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f1f5f9;
+      background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+      background-size: 20px 20px;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .font-receipt {
+      font-family: 'Space Mono', monospace;
+    }
+
+    /* Realistic thermal receipt paper styling with jagged top/bottom edges */
+    .receipt-card {
+      background-color: var(--receipt-bg);
+      box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.1), 0 8px 10px -6px rgba(15, 23, 42, 0.06);
+      position: relative;
+    }
+
+    .receipt-divider {
+      border-top: 2px dashed #cbd5e1;
+    }
+
+    /* Subtle jagged edge using SVG data URI */
+    .receipt-edge-bottom {
+      height: 12px;
+      width: 100%;
+      background-image: linear-gradient(135deg, var(--receipt-bg) 25%, transparent 25%),
+                        linear-gradient(225deg, var(--receipt-bg) 25%, transparent 25%);
+      background-position: 0 0;
+      background-size: 16px 16px;
+      filter: drop-shadow(0 4px 3px rgba(0, 0, 0, 0.05));
+    }
+
+    /* Smooth row entry animation */
+    @keyframes printRow {
+      from {
+        opacity: 0;
+        transform: translateY(-8px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .animate-print {
+      animation: printRow 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* Hide number input spinners */
+    input[type=number]::-webkit-inner-spin-button,
+    input[type=number]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type=number] {
+      -moz-appearance: textfield;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center pb-12">
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-300 bg-slate-900 text-white px-5 py-2.5 rounded-full shadow-xl text-sm font-semibold flex items-center gap-2">
+    <span id="toast-icon">✅</span>
+    <span id="toast-msg">Copied to clipboard!</span>
+  </div>
+
+  <!-- Header -->
+  <header class="w-full max-w-lg bg-white border-b-4 border-[#E31837] shadow-sm sticky top-0 z-30">
+    <div class="px-4 py-3 flex items-center justify-between">
+      <!-- How to play button -->
+      <button onclick="openModal('help-modal')" aria-label="How to Play" class="p-2 rounded-xl text-slate-600 hover:bg-slate-100 hover:text-[#005DAA] transition-colors">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+        </svg>
+      </button>
+
+      <!-- Logo -->
+      <div class="flex flex-col items-center select-none">
+        <div class="flex items-center gap-1.5">
+          <!-- Crisp Maple Leaf SVG -->
+          <svg class="w-6 h-6 text-[#E31837]" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 1.5l1.6 3.7 3.1-.8-1.2 3.4 2.8 1.5-2.1 2.2 1.8 1.7-3.6.7-.5 3.1-1.9-1.5-1.9 1.5-.5-3.1-3.6-.7 1.8-1.7-2.1-2.2 2.8-1.5-1.2-3.4 3.1.8L12 1.5zm-.8 15.6h1.6V22h-1.6v-4.9z"/>
+          </svg>
+          <h1 class="text-2xl sm:text-3xl font-black tracking-tighter italic">
+            <span class="text-[#E31837]">COSTCO</span><span class="text-[#005DAA]">DLE</span><span class="text-xs not-italic font-extrabold bg-[#005DAA] text-white px-1.5 py-0.5 rounded ml-0.5 align-middle">.CA</span>
+          </h1>
+        </div>
+        <span class="text-[10px] font-bold tracking-widest uppercase text-slate-400">Daily Canada Warehouse Price Game • CAD $</span>
+      </div>
+
+      <!-- Stats button -->
+      <button onclick="openModal('stats-modal')" aria-label="Statistics" class="p-2 rounded-xl text-slate-600 hover:bg-slate-100 hover:text-[#005DAA] transition-colors">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Mode Switcher Tabs -->
+    <div class="px-4 pb-3">
+      <div class="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-xl">
+        <button id="tab-classic" onclick="switchMode('classic')" class="py-2 text-xs sm:text-sm font-bold rounded-lg transition-all bg-[#005DAA] text-white shadow-sm">
+          Classic
+        </button>
+        <button id="tab-checkout" onclick="switchMode('checkout')" class="py-2 text-xs sm:text-sm font-bold rounded-lg transition-all text-slate-600 hover:text-slate-900">
+          Checkout (5)
+        </button>
+        <button id="tab-unlimited" onclick="switchMode('unlimited')" class="py-2 text-xs sm:text-sm font-bold rounded-lg transition-all text-slate-600 hover:text-slate-900">
+          Unlimited
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Game Container -->
+  <main class="w-full max-w-lg px-4 mt-5 flex-1">
+
+    <!-- Status Bar (Day # / Progress) -->
+    <div class="flex items-center justify-between mb-3 px-1">
+      <div class="flex items-center gap-2">
+        <span id="mode-badge" class="text-xs font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-red-100 text-[#E31837]">
+          Daily #1
+        </span>
+        <span id="progress-label" class="text-xs font-semibold text-slate-500">
+          Guess 1 of 6
+        </span>
+      </div>
+      <div class="text-xs font-semibold text-slate-500 flex items-center gap-1">
+        <span>Next daily:</span>
+        <span id="countdown-timer" class="font-receipt font-bold text-slate-700">--:--:--</span>
+      </div>
+    </div>
+
+    <!-- Product Card -->
+    <section id="product-card" class="bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden mb-4">
+      <!-- Visual Header / SVG Category Banner -->
+      <div id="product-visual" class="h-40 sm:h-44 w-full flex flex-col items-center justify-center relative bg-gradient-to-br from-blue-50 to-slate-100 border-b border-slate-100">
+        <!-- Category Pill -->
+        <span id="product-category" class="absolute top-3 left-3 text-[10px] font-extrabold uppercase tracking-wider bg-white/90 text-[#005DAA] px-2.5 py-1 rounded-full shadow-sm border border-slate-200">
+          Pantry
+        </span>
+        <!-- Warehouse Tag -->
+        <span class="absolute top-3 right-3 text-[10px] font-extrabold uppercase tracking-wider bg-[#E31837] text-white px-2 py-1 rounded-md shadow-sm">
+          🇨🇦 CAD
+        </span>
+        <!-- Emoji / Icon Graphic -->
+        <div id="product-emoji" class="text-6xl sm:text-7xl drop-shadow-sm select-none transform transition-transform hover:scale-110 duration-200">
+          🍁
+        </div>
+        <!-- Subtle SKU -->
+        <span id="product-sku" class="absolute bottom-2 right-3 text-[10px] font-receipt text-slate-400">
+          ITM #104921
+        </span>
+      </div>
+
+      <!-- Product Details -->
+      <div class="p-4 text-center">
+        <h2 id="product-name" class="text-lg sm:text-xl font-extrabold text-slate-900 leading-tight">
+          Loading Costco Canada item...
+        </h2>
+        <p id="product-size" class="text-sm font-semibold text-[#005DAA] mt-1">
+          Pack Size
+        </p>
+      </div>
+    </section>
+
+    <!-- Guess Input Form -->
+    <form id="guess-form" onsubmit="handleGuess(event)" class="mb-4">
+      <div class="flex gap-2">
+        <div class="relative flex-1">
+          <span class="absolute left-3.5 top-1/2 -translate-y-1/2 font-receipt font-bold text-slate-500 text-sm sm:text-base select-none">
+            CAD $
+          </span>
+          <input
+            id="guess-input"
+            type="number"
+            inputmode="decimal"
+            step="0.01"
+            min="0.01"
+            max="9999.99"
+            placeholder="0.00"
+            required
+            class="w-full pl-20 pr-4 py-3.5 bg-white border-2 border-slate-300 rounded-xl font-receipt text-lg font-bold text-slate-900 focus:outline-none focus:border-[#005DAA] focus:ring-2 focus:ring-blue-100 transition-all shadow-sm"
+          />
+        </div>
+        <button
+          id="submit-btn"
+          type="submit"
+          class="px-5 sm:px-6 py-3.5 bg-[#E31837] hover:bg-[#c81530] active:scale-95 text-white font-extrabold text-sm sm:text-base rounded-xl shadow-md transition-all uppercase tracking-wide whitespace-nowrap"
+        >
+          Guess
+        </button>
+      </div>
+    </form>
+
+    <!-- Action Buttons (shown when round/game ends) -->
+    <div id="post-game-actions" class="hidden flex-col sm:flex-row gap-2.5 mb-5">
+      <button
+        id="share-btn"
+        onclick="shareResult()"
+        class="flex-1 py-3 px-4 bg-[#005DAA] hover:bg-[#004a87] active:scale-95 text-white font-bold rounded-xl shadow-md transition-all flex items-center justify-center gap-2 text-sm"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"></path>
+        </svg>
+        Share Result
+      </button>
+      <button
+        id="next-btn"
+        onclick="handleNextAction()"
+        class="hidden flex-1 py-3 px-4 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold rounded-xl shadow-md transition-all flex items-center justify-center gap-2 text-sm"
+      >
+        <span>Next Item →</span>
+      </button>
+    </div>
+
+    <!-- Authentic Thermal Receipt Card -->
+    <section class="w-full mb-2">
+      <div class="receipt-card rounded-t-xl px-5 pt-5 pb-4 border-x border-t border-slate-200">
+        <!-- Receipt Header -->
+        <div class="text-center mb-3">
+          <p class="font-extrabold text-sm tracking-widest text-[#E31837]">COSTCO WHOLESALE CANADA</p>
+          <p class="font-receipt text-[10px] text-slate-500 mt-0.5">MEMBER RECEIPT • ALL PRICES IN CAD</p>
+          <p id="receipt-subtitle" class="font-receipt text-[11px] font-bold text-[#005DAA] mt-1">
+            CLASSIC MODE — GUESS WITHIN 5%
+          </p>
+        </div>
+
+        <div class="receipt-divider my-3"></div>
+
+        <!-- Column Headers -->
+        <div id="receipt-col-headers" class="flex justify-between items-center font-receipt text-[10px] font-bold text-slate-400 uppercase mb-2 px-1">
+          <span>TRY / ITEM</span>
+          <span>PRICE / DIFF</span>
+        </div>
+
+        <!-- Dynamic Receipt Rows -->
+        <div id="receipt-rows" class="space-y-2 min-h-[120px] flex flex-col justify-start">
+          <p class="text-center font-receipt text-xs text-slate-400 py-8">
+            Enter your first CAD price guess above...
+          </p>
+        </div>
+
+        <!-- Receipt Summary Footer -->
+        <div id="receipt-summary" class="hidden mt-3 pt-3 receipt-divider">
+          <div class="flex justify-between items-center font-receipt font-bold text-sm">
+            <span id="summary-label" class="text-slate-700">ACTUAL PRICE</span>
+            <span id="summary-value" class="text-lg text-[#005DAA]">$0.00</span>
+          </div>
+          <p id="summary-note" class="text-center text-xs font-semibold mt-1.5 text-slate-500"></p>
+        </div>
+
+        <!-- Receipt Barcode Graphic -->
+        <div class="mt-5 pt-3 border-t border-slate-100 flex flex-col items-center opacity-80">
+          <svg class="w-48 h-10 text-slate-800" viewBox="0 0 200 40" fill="currentColor" aria-hidden="true">
+            <rect x="0" y="0" width="3" height="40"/><rect x="6" y="0" width="1" height="40"/>
+            <rect x="10" y="0" width="4" height="40"/><rect x="18" y="0" width="2" height="40"/>
+            <rect x="23" y="0" width="1" height="40"/><rect x="27" y="0" width="5" height="40"/>
+            <rect x="35" y="0" width="2" height="40"/><rect x="40" y="0" width="3" height="40"/>
+            <rect x="46" y="0" width="1" height="40"/><rect x="51" y="0" width="4" height="40"/>
+            <rect x="58" y="0" width="2" height="40"/><rect x="63" y="0" width="3" height="40"/>
+            <rect x="70" y="0" width="1" height="40"/><rect x="74" y="0" width="5" height="40"/>
+            <rect x="82" y="0" width="2" height="40"/><rect x="87" y="0" width="1" height="40"/>
+            <rect x="92" y="0" width="4" height="40"/><rect x="99" y="0" width="2" height="40"/>
+            <rect x="104" y="0" width="3" height="40"/><rect x="111" y="0" width="1" height="40"/>
+            <rect x="116" y="0" width="5" height="40"/><rect x="124" y="0" width="2" height="40"/>
+            <rect x="130" y="0" width="3" height="40"/><rect x="136" y="0" width="1" height="40"/>
+            <rect x="141" y="0" width="4" height="40"/><rect x="148" y="0" width="2" height="40"/>
+            <rect x="153" y="0" width="3" height="40"/><rect x="159" y="0" width="1" height="40"/>
+            <rect x="164" y="0" width="5" height="40"/><rect x="172" y="0" width="2" height="40"/>
+            <rect x="178" y="0" width="3" height="40"/><rect x="184" y="0" width="2" height="40"/>
+            <rect x="189" y="0" width="4" height="40"/><rect x="196" y="0" width="3" height="40"/>
+          </svg>
+          <span class="font-receipt text-[9px] text-slate-400 tracking-widest mt-1">
+            THANK YOU FOR PLAYING COSTCODLE.CA
+          </span>
+        </div>
+      </div>
+      <!-- Jagged Receipt Bottom Edge -->
+      <div class="receipt-edge-bottom"></div>
+    </section>
+
+    <p class="text-center text-[11px] text-slate-400 mt-4 leading-relaxed px-2">
+      Online <strong>Costco.ca</strong> prices (verified Dec 2026) are shown where applicable; warehouse staples reflect typical Costco Canada pricing in CAD and may vary by province. Not affiliated with Costco Wholesale Canada.
+    </p>
+  </main>
+
+  <!-- HOW TO PLAY MODAL -->
+  <div id="help-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+    <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden animate-print">
+      <div class="bg-[#005DAA] px-5 py-4 flex items-center justify-between text-white">
+        <h3 class="font-extrabold text-lg">How to Play COSTCODLE.CA</h3>
+        <button onclick="closeModal('help-modal')" class="p-1 rounded-lg hover:bg-white/20 transition-colors">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+      <div class="p-5 space-y-4 text-sm text-slate-700">
+        <div>
+          <h4 class="font-extrabold text-[#E31837] uppercase text-xs tracking-wider mb-1">1. Classic Mode</h4>
+          <p>Guess the price (in <strong>CAD $</strong>) of today's Costco Canada item in <strong>6 tries</strong>. Land within <strong>5%</strong> of the actual price to win!</p>
+        </div>
+
+        <div class="bg-slate-50 rounded-xl p-3 space-y-2 border border-slate-200 font-receipt text-xs">
+          <div class="flex items-center justify-between">
+            <span><span class="inline-block w-3 h-3 rounded-sm bg-rose-500 mr-1.5 align-middle"></span>$10.00</span>
+            <span class="font-bold text-rose-600">↑ Far (&gt;25% low)</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span><span class="inline-block w-3 h-3 rounded-sm bg-amber-400 mr-1.5 align-middle"></span>$22.00</span>
+            <span class="font-bold text-amber-600">↓ Close (≤25% high)</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span><span class="inline-block w-3 h-3 rounded-sm bg-emerald-500 mr-1.5 align-middle"></span>$19.99</span>
+            <span class="font-bold text-emerald-600">✓ Win (within 5%!)</span>
+          </div>
+        </div>
+
+        <div>
+          <h4 class="font-extrabold text-[#005DAA] uppercase text-xs tracking-wider mb-1">2. Checkout Mode (5 Items)</h4>
+          <p>You get <strong>1 guess per item</strong> for 5 Canadian warehouse favorites. Each guess reveals the actual price and adds your dollar difference to your total error score. <strong>Lower is better!</strong></p>
+        </div>
+
+        <div>
+          <h4 class="font-extrabold text-emerald-700 uppercase text-xs tracking-wider mb-1">3. Unlimited Mode</h4>
+          <p>Want to keep practicing? Switch to <strong>Unlimited</strong> anytime to guess random items from the Costco Canada catalog.</p>
+        </div>
+
+        <button onclick="closeModal('help-modal')" class="w-full py-2.5 bg-[#E31837] hover:bg-[#c81530] text-white font-bold rounded-xl transition-colors">
+          Start Guessing
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- STATS MODAL -->
+  <div id="stats-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+    <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden animate-print">
+      <div class="bg-[#005DAA] px-5 py-4 flex items-center justify-between text-white">
+        <h3 class="font-extrabold text-lg">Your Member Stats</h3>
+        <button onclick="closeModal('stats-modal')" class="p-1 rounded-lg hover:bg-white/20 transition-colors">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+      <div class="p-5">
+        <div class="grid grid-cols-4 gap-2 text-center mb-5">
+          <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <div id="stat-played" class="text-2xl font-black text-slate-900">0</div>
+            <div class="text-[10px] font-bold text-slate-500 uppercase mt-0.5">Played</div>
+          </div>
+          <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <div id="stat-winpct" class="text-2xl font-black text-[#005DAA]">0%</div>
+            <div class="text-[10px] font-bold text-slate-500 uppercase mt-0.5">Win %</div>
+          </div>
+          <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <div id="stat-streak" class="text-2xl font-black text-[#E31837]">0</div>
+            <div class="text-[10px] font-bold text-slate-500 uppercase mt-0.5">Streak</div>
+          </div>
+          <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <div id="stat-maxstreak" class="text-2xl font-black text-emerald-600">0</div>
+            <div class="text-[10px] font-bold text-slate-500 uppercase mt-0.5">Max</div>
+          </div>
+        </div>
+
+        <div class="bg-blue-50 border border-blue-200 rounded-xl p-4 flex items-center justify-between mb-5">
+          <div>
+            <div class="text-xs font-extrabold text-[#005DAA] uppercase tracking-wider">Best Checkout Score</div>
+            <div class="text-[11px] text-slate-500">Lowest total error (5 items)</div>
+          </div>
+          <div id="stat-best-checkout" class="font-receipt text-xl font-black text-[#005DAA]">
+            --
+          </div>
+        </div>
+
+        <div class="flex gap-2">
+          <button onclick="closeModal('stats-modal')" class="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl transition-colors text-sm">
+            Close
+          </button>
+          <button onclick="shareResult()" class="flex-1 py-2.5 bg-[#005DAA] hover:bg-[#004a87] text-white font-bold rounded-xl transition-colors text-sm">
+            Share Daily
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. CURATED COSTCO CANADA + VERIFIED DEC 2026 COSTCO.CA CATALOG (44 items)
+    //    All prices stored as exact integer cents (priceCents)
+    // =========================================================================
+    const PRODUCTS = [
+      // --- 20 Verified December 2026 Costco.ca Kirkland Signature Items ---
+      { id: 100101, name: "Kirkland Signature Peanut Butter", size: "2 × 1 kg • Costco.ca Online", priceCents: 1499, category: "Pantry", emoji: "🥜", bg: "from-amber-50 to-orange-100" },
+      { id: 100102, name: "Kirkland Signature Organic Maple Syrup", size: "1 L • Costco.ca Online", priceCents: 1999, category: "Pantry", emoji: "🍁", bg: "from-amber-50 to-red-50" },
+      { id: 100103, name: "Kirkland Signature Organic Extra Virgin Olive Oil", size: "2 L • Costco.ca Online", priceCents: 2199, category: "Pantry", emoji: "🫒", bg: "from-lime-50 to-emerald-100" },
+      { id: 100104, name: "Kirkland Signature Olive Oil", size: "3 L • Costco.ca Online", priceCents: 3099, category: "Pantry", emoji: "🫒", bg: "from-emerald-50 to-lime-100" },
+      { id: 100105, name: "Kirkland Signature 100% Pure Liquid Honey", size: "3 kg • Costco.ca Online", priceCents: 2899, category: "Pantry", emoji: "🍯", bg: "from-yellow-50 to-amber-100" },
+      { id: 100106, name: "Kirkland Signature Ground Pink Salt", size: "2.27 kg • Costco.ca Online", priceCents: 1199, category: "Pantry", emoji: "🧂", bg: "from-rose-50 to-slate-100" },
+      { id: 100107, name: "Kirkland Signature Minced California Garlic", size: "1.36 kg • Costco.ca Online", priceCents: 1299, category: "Pantry", emoji: "🧄", bg: "from-stone-50 to-amber-50" },
+      { id: 100108, name: "Kirkland Signature Solid Light Tuna in Water", size: "8 × 184 g • Costco.ca Online", priceCents: 1999, category: "Pantry", emoji: "🐟", bg: "from-sky-50 to-cyan-100" },
+      { id: 100109, name: "Kirkland Signature Canned Chicken Breast", size: "6 × 354 g • Costco.ca Online", priceCents: 2599, category: "Pantry", emoji: "🍗", bg: "from-orange-50 to-amber-100" },
+      { id: 100110, name: "Kirkland Signature Organic Diced Tomatoes", size: "8 × 796 mL • Costco.ca Online", priceCents: 3199, category: "Pantry", emoji: "🍅", bg: "from-red-50 to-orange-100" },
+      { id: 100111, name: "Kirkland Signature House Blend Coffee", size: "1.13 kg • Costco.ca Online", priceCents: 2499, category: "Coffee & Drinks", emoji: "☕", bg: "from-stone-100 to-amber-100" },
+      { id: 100112, name: "Kirkland Signature Espresso Blend Coffee", size: "1.13 kg • Costco.ca Online", priceCents: 2699, category: "Coffee & Drinks", emoji: "☕", bg: "from-stone-200 to-stone-100" },
+      { id: 100113, name: "Kirkland Signature Breakfast Blend K-Cups", size: "120-pack • Costco.ca Online", priceCents: 4999, category: "Coffee & Drinks", emoji: "☕", bg: "from-amber-50 to-stone-100" },
+      { id: 100114, name: "Kirkland Signature Organic Almond Beverage", size: "6 × 946 mL • Costco.ca Online", priceCents: 1699, category: "Coffee & Drinks", emoji: "🥛", bg: "from-slate-50 to-blue-50" },
+      { id: 100115, name: "Kirkland Signature Unsalted Mixed Nuts", size: "1.13 kg • Costco.ca Online", priceCents: 2899, category: "Snacks", emoji: "🥜", bg: "from-orange-50 to-stone-100" },
+      { id: 100116, name: "Kirkland Signature Black Label Cashews", size: "1.07 kg • Costco.ca Online", priceCents: 3399, category: "Snacks", emoji: "🥜", bg: "from-amber-50 to-yellow-100" },
+      { id: 100117, name: "Kirkland Signature Assorted Belgian Chocolates", size: "570 g • Costco.ca Online", priceCents: 3199, category: "Snacks", emoji: "🍫", bg: "from-stone-100 to-amber-100" },
+      { id: 100118, name: "Kirkland Signature Bath Tissue", size: "30-pack • Costco.ca Online", priceCents: 3399, category: "Household", emoji: "🧻", bg: "from-sky-50 to-blue-100" },
+      { id: 100119, name: "Kirkland Signature Paper Towels", size: "12-pack • Costco.ca Online", priceCents: 3599, category: "Household", emoji: "🧻", bg: "from-blue-50 to-indigo-100" },
+      { id: 100120, name: "Kirkland Signature Laundry Pacs", size: "152-count • Costco.ca Online", priceCents: 3199, category: "Household", emoji: "🧺", bg: "from-orange-50 to-amber-100" },
+
+      // --- 24 Curated Costco Canada Warehouse, Bakery, Electronics & Seasonal Favorites ---
+      { id: 208114, name: "Costco Food Court Poutine", size: "Freshly Made • Cheese Curds & Gravy", priceCents: 599, category: "Food Court", emoji: "🍟", bg: "from-yellow-50 to-amber-100" },
+      { id: 217523, name: "Costco Food Court Hot Dog & Drink Combo", size: "1/4 lb All-Beef Hot Dog + 20 oz Soda", priceCents: 150, category: "Food Court", emoji: "🌭", bg: "from-red-50 to-yellow-50" },
+      { id: 512088, name: "Kirkland Signature Rotisserie Chicken", size: "Whole Seasoned Cooked Chicken (~1.4 kg)", priceCents: 799, category: "Deli", emoji: "🍗", bg: "from-orange-50 to-amber-100" },
+      { id: 405290, name: "Tim Hortons Original Blend Coffee", size: "1.36 kg Tin • Fine Grind", priceCents: 2199, category: "Coffee & Drinks", emoji: "☕", bg: "from-red-50 to-rose-100" },
+      { id: 604321, name: "Balderson 2-Year Aged White Cheddar", size: "700 g Block • Ontario Made", priceCents: 1399, category: "Dairy", emoji: "🧀", bg: "from-yellow-50 to-orange-100" },
+      { id: 709412, name: "Two-Bite Brownies", size: "1.1 kg Tub • ~38 Count", priceCents: 999, category: "Bakery", emoji: "🍫", bg: "from-stone-100 to-amber-100" },
+      { id: 173019, name: "Kirkland Signature All-Butter Croissants", size: "12 Count • Freshly Baked", priceCents: 699, category: "Bakery", emoji: "🥐", bg: "from-amber-50 to-yellow-100" },
+      { id: 245011, name: "Kirkland Signature Tuxedo Cake", size: "1.1 kg • Chocolate Mousse Bar Cake", priceCents: 1899, category: "Bakery", emoji: "🍰", bg: "from-stone-100 to-slate-200" },
+      { id: 245012, name: "Kirkland Signature Pumpkin Pie", size: "1.6 kg • Seasonal Bakery Favorite", priceCents: 699, category: "Seasonal", emoji: "🥧", bg: "from-orange-100 to-amber-100" },
+      { id: 245013, name: "Apple AirPods Pro (2nd Gen) w/ USB-C", size: "Wireless Earbuds • Warehouse Electronics", priceCents: 29899, category: "Electronics", emoji: "🎧", bg: "from-slate-100 to-blue-50" },
+      { id: 245014, name: "Samsung 65\" Crystal UHD 4K Smart TV", size: "LED HDR • Warehouse Electronics", priceCents: 69899, category: "Electronics", emoji: "📺", bg: "from-slate-100 to-indigo-50" },
+      { id: 245015, name: "Nintendo Switch OLED Model", size: "White Joy-Con • Console Bundle", priceCents: 44999, category: "Electronics", emoji: "🎮", bg: "from-red-50 to-slate-100" },
+      { id: 245016, name: "Duracell AA Coppertop Batteries", size: "48-Pack • Power Boost", priceCents: 2799, category: "Electronics", emoji: "🔋", bg: "from-amber-50 to-stone-100" },
+      { id: 245017, name: "Winter Windshield Washer Fluid (-40°C)", size: "4 × 3.78 L Case • Canadian Winter", priceCents: 1799, category: "Seasonal", emoji: "❄️", bg: "from-cyan-50 to-blue-100" },
+      { id: 245018, name: "Kirkland Signature Men's Merino Wool Socks", size: "4-Pair Pack • Trail / Winter", priceCents: 2199, category: "Seasonal", emoji: "🧦", bg: "from-slate-100 to-emerald-50" },
+      { id: 923104, name: "Kirkland Signature Boneless Skinless Chicken Breast", size: "Approx. 2.2 kg Tray • Canadian", priceCents: 3299, category: "Meat", emoji: "🥩", bg: "from-rose-50 to-red-100" },
+      { id: 108234, name: "Kirkland Signature Butter", size: "454 g Block • Salted", priceCents: 549, category: "Dairy", emoji: "🧈", bg: "from-yellow-50 to-amber-50" },
+      { id: 119043, name: "St-Hubert Poutine Gravy Mix", size: "6 × 52 g Packets • Canadian Staple", priceCents: 899, category: "Pantry", emoji: "🥣", bg: "from-amber-50 to-stone-100" },
+      { id: 134812, name: "Kirkland Signature Wild Sockeye Salmon", size: "1.36 kg Frozen Fillets • Pacific", priceCents: 3699, category: "Frozen", emoji: "🐟", bg: "from-cyan-50 to-sky-100" },
+      { id: 149203, name: "Miss Vickie's Sea Salt Kettle Chips", size: "550 g Party Bag", priceCents: 699, category: "Snacks", emoji: "🥔", bg: "from-yellow-50 to-emerald-50" },
+      { id: 162940, name: "Olymel Smoked Bacon", size: "4 × 375 g Packs (1.5 kg Total)", priceCents: 1999, category: "Meat", emoji: "🥓", bg: "from-red-50 to-orange-100" },
+      { id: 184210, name: "Nature's Path Organic Pumpkin Seed Flax Granola", size: "1 kg Bag • Canadian Brand", priceCents: 1099, category: "Pantry", emoji: "🥣", bg: "from-emerald-50 to-teal-100" },
+      { id: 206412, name: "Boursin Garlic & Fine Herbs Cheese", size: "3 × 150 g Value Pack", priceCents: 1499, category: "Dairy", emoji: "🧄", bg: "from-green-50 to-emerald-100" },
+      { id: 239745, name: "Pillsbury Pizza Pops (Pepperoni)", size: "12 Count Box • Frozen", priceCents: 1349, category: "Frozen", emoji: "🍕", bg: "from-red-50 to-orange-100" }
+    ];
+
+    // =========================================================================
+    // 2. DAILY SEED & EXACT INTEGER-CENT MATH
+    // =========================================================================
+    const EPOCH_MS = Date.UTC(2025, 0, 1); // Reference start date
+    const MS_PER_DAY = 86400000;
+
+    function getTodayUTCInfo() {
+      const now = new Date();
+      const todayUTC = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+      const dayNumber = Math.floor((todayUTC - EPOCH_MS) / MS_PER_DAY) + 1;
+      const dateKey = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-${String(now.getUTCDate()).padStart(2, '0')}`;
+      return { dayNumber, dateKey };
+    }
+
+    // Simple deterministic PRNG (Mulberry32)
+    function mulberry32(seed) {
+      return function() {
+        let t = seed += 0x6D2B79F5;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function getDailyClassicProduct(dayNumber) {
+      const idx = Math.abs(dayNumber * 7 + 3) % PRODUCTS.length;
+      return PRODUCTS[idx];
+    }
+
+    function getDailyCheckoutProducts(dayNumber) {
+      const rand = mulberry32(dayNumber * 9973 + 1337);
+      const pool = [...PRODUCTS];
+      const chosen = [];
+      for (let i = 0; i < 5; i++) {
+        const idx = Math.floor(rand() * pool.length);
+        chosen.push(pool.splice(idx, 1)[0]);
+      }
+      return chosen;
+    }
+
+    // Convert dollars to exact integer cents
+    function toCents(dollars) {
+      return Math.round(Number(dollars) * 100);
+    }
+
+    function formatCAD(cents) {
+      return "$" + (cents / 100).toFixed(2);
+    }
+
+    // Exact integer-cent threshold comparison
+    function evaluateGuess(guessCents, targetCents) {
+      const diffCents = Math.abs(guessCents - targetCents);
+      const isWin = diffCents * 100 <= targetCents * 5;      // Within 5%
+      const isClose = diffCents * 100 <= targetCents * 25;   // Within 25%
+      const direction = guessCents < targetCents ? "UP" : guessCents > targetCents ? "DOWN" : "EXACT";
+      return { isWin, isClose, direction, diffCents };
+    }
+
+    // =========================================================================
+    // 3. STATE & LOCAL STORAGE
+    // =========================================================================
+    const { dayNumber, dateKey } = getTodayUTCInfo();
+    const MAX_CLASSIC_TRIES = 6;
+    const STORAGE_KEY_STATS = "costcodle_ca_stats_v1";
+    const STORAGE_KEY_DAILY = `costcodle_ca_daily_${dateKey}`;
+
+    let currentMode = "classic"; // 'classic' | 'checkout' | 'unlimited'
+
+    let stats = loadStats();
+    let dailyState = loadDailyState();
+
+    // Unlimited mode runtime state
+    let unlimitedProduct = PRODUCTS[Math.floor(Math.random() * PRODUCTS.length)];
+    let unlimitedGuesses = [];
+    let unlimitedFinished = false;
+    let unlimitedWon = false;
+
+    function loadStats() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_STATS);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return {
+        played: 0,
+        wins: 0,
+        streak: 0,
+        maxStreak: 0,
+        bestCheckoutErrorCents: null
+      };
+    }
+
+    function saveStats() {
+      try {
+        localStorage.setItem(STORAGE_KEY_STATS, JSON.stringify(stats));
+      } catch (e) {}
+    }
+
+    function loadDailyState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_DAILY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return {
+        classicGuesses: [], // array of { guessCents, isWin, isClose, direction }
+        classicFinished: false,
+        classicWon: false,
+        checkoutGuesses: [], // array of { productIndex, guessCents, targetCents, diffCents }
+        checkoutFinished: false,
+        checkoutTotalErrorCents: 0
+      };
+    }
+
+    function saveDailyState() {
+      try {
+        localStorage.setItem(STORAGE_KEY_DAILY, JSON.stringify(dailyState));
+      } catch (e) {}
+    }
+
+    // =========================================================================
+    // 4. UI RENDERING
+    // =========================================================================
+    function switchMode(mode) {
+      currentMode = mode;
+
+      // Update tabs styling
+      const tabs = {
+        classic: document.getElementById("tab-classic"),
+        checkout: document.getElementById("tab-checkout"),
+        unlimited: document.getElementById("tab-unlimited")
+      };
+
+      Object.keys(tabs).forEach(k => {
+        if (k === mode) {
+          tabs[k].className = "py-2 text-xs sm:text-sm font-bold rounded-lg transition-all bg-[#005DAA] text-white shadow-sm";
+        } else {
+          tabs[k].className = "py-2 text-xs sm:text-sm font-bold rounded-lg transition-all text-slate-600 hover:text-slate-900";
+        }
+      });
+
+      renderCurrentMode();
+    }
+
+    function renderProductCard(product) {
+      document.getElementById("product-category").textContent = product.category;
+      document.getElementById("product-emoji").textContent = product.emoji;
+      document.getElementById("product-sku").textContent = `ITM #${product.id}`;
+      document.getElementById("product-name").textContent = product.name;
+      document.getElementById("product-size").textContent = product.size;
+
+      const visual = document.getElementById("product-visual");
+      visual.className = `h-40 sm:h-44 w-full flex flex-col items-center justify-center relative bg-gradient-to-br ${product.bg} border-b border-slate-100`;
+    }
+
+    function renderCurrentMode() {
+      const modeBadge = document.getElementById("mode-badge");
+      const progressLabel = document.getElementById("progress-label");
+      const receiptSubtitle = document.getElementById("receipt-subtitle");
+      const receiptHeaders = document.getElementById("receipt-col-headers");
+      const receiptRows = document.getElementById("receipt-rows");
+      const summary = document.getElementById("receipt-summary");
+      const guessInput = document.getElementById("guess-input");
+      const submitBtn = document.getElementById("submit-btn");
+      const postActions = document.getElementById("post-game-actions");
+      const shareBtn = document.getElementById("share-btn");
+      const nextBtn = document.getElementById("next-btn");
+
+      guessInput.value = "";
+      summary.classList.add("hidden");
+      postActions.classList.add("hidden");
+      postActions.classList.remove("flex");
+      nextBtn.classList.add("hidden");
+      shareBtn.classList.remove("hidden");
+
+      if (currentMode === "classic") {
+        const product = getDailyClassicProduct(dayNumber);
+        renderProductCard(product);
+        modeBadge.textContent = `Daily #${dayNumber}`;
+        modeBadge.className = "text-xs font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-red-100 text-[#E31837]";
+        receiptSubtitle.textContent = "CLASSIC MODE — GUESS WITHIN 5%";
+        receiptHeaders.innerHTML = "<span>TRY / GUESS</span><span>FEEDBACK</span>";
+
+        const triesUsed = dailyState.classicGuesses.length;
+        progressLabel.textContent = dailyState.classicFinished
+          ? (dailyState.classicWon ? `Solved in ${triesUsed}/6` : "Game Over (6/6)")
+          : `Guess ${triesUsed + 1} of ${MAX_CLASSIC_TRIES}`;
+
+        renderClassicRows(dailyState.classicGuesses, receiptRows);
+
+        const disabled = dailyState.classicFinished;
+        guessInput.disabled = disabled;
+        submitBtn.disabled = disabled;
+        submitBtn.className = disabled
+          ? "px-5 sm:px-6 py-3.5 bg-slate-300 text-slate-500 font-extrabold text-sm sm:text-base rounded-xl uppercase tracking-wide whitespace-nowrap cursor-not-allowed"
+          : "px-5 sm:px-6 py-3.5 bg-[#E31837] hover:bg-[#c81530] active:scale-95 text-white font-extrabold text-sm sm:text-base rounded-xl shadow-md transition-all uppercase tracking-wide whitespace-nowrap";
+
+        if (dailyState.classicFinished) {
+          summary.classList.remove("hidden");
+          document.getElementById("summary-label").textContent = "ACTUAL PRICE";
+          document.getElementById("summary-value").textContent = formatCAD(product.priceCents);
+          document.getElementById("summary-note").textContent = dailyState.classicWon
+            ? "🎉 Nice work! Within 5% of the Costco Canada price."
+            : "Better luck tomorrow at 00:00 UTC!";
+          postActions.classList.remove("hidden");
+          postActions.classList.add("flex");
+        }
+      }
+
+      else if (currentMode === "checkout") {
+        const items = getDailyCheckoutProducts(dayNumber);
+        const currentIdx = dailyState.checkoutGuesses.length;
+        const activeProduct = items[Math.min(currentIdx, 4)];
+        renderProductCard(activeProduct);
+
+        modeBadge.textContent = `Checkout #${dayNumber}`;
+        modeBadge.className = "text-xs font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-blue-100 text-[#005DAA]";
+        receiptSubtitle.textContent = "CHECKOUT MODE — 5 ITEMS • 1 GUESS EACH";
+        receiptHeaders.innerHTML = "<span>ITEM / GUESS</span><span>ACTUAL / DIFF</span>";
+
+        progressLabel.textContent = dailyState.checkoutFinished
+          ? "Checkout Complete!"
+          : `Item ${currentIdx + 1} of 5`;
+
+        renderCheckoutRows(items, dailyState.checkoutGuesses, receiptRows);
+
+        const disabled = dailyState.checkoutFinished;
+        guessInput.disabled = disabled;
+        submitBtn.disabled = disabled;
+        submitBtn.className = disabled
+          ? "px-5 sm:px-6 py-3.5 bg-slate-300 text-slate-500 font-extrabold text-sm sm:text-base rounded-xl uppercase tracking-wide whitespace-nowrap cursor-not-allowed"
+          : "px-5 sm:px-6 py-3.5 bg-[#005DAA] hover:bg-[#004a87] active:scale-95 text-white font-extrabold text-sm sm:text-base rounded-xl shadow-md transition-all uppercase tracking-wide whitespace-nowrap";
+
+        if (dailyState.checkoutFinished) {
+          summary.classList.remove("hidden");
+          document.getElementById("summary-label").textContent = "TOTAL ERROR SCORE";
+          document.getElementById("summary-value").textContent = formatCAD(dailyState.checkoutTotalErrorCents);
+          document.getElementById("summary-note").textContent = "Lower is better! Come back tomorrow for 5 new items.";
+          postActions.classList.remove("hidden");
+          postActions.classList.add("flex");
+        }
+      }
+
+      else if (currentMode === "unlimited") {
+        renderProductCard(unlimitedProduct);
+        modeBadge.textContent = "Unlimited";
+        modeBadge.className = "text-xs font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700";
+        receiptSubtitle.textContent = "UNLIMITED PRACTICE — GUESS WITHIN 5%";
+        receiptHeaders.innerHTML = "<span>TRY / GUESS</span><span>FEEDBACK</span>";
+
+        const triesUsed = unlimitedGuesses.length;
+        progressLabel.textContent = unlimitedFinished
+          ? (unlimitedWon ? `Solved in ${triesUsed}/6` : "Out of tries (6/6)")
+          : `Guess ${triesUsed + 1} of ${MAX_CLASSIC_TRIES}`;
+
+        renderClassicRows(unlimitedGuesses, receiptRows);
+
+        const disabled = unlimitedFinished;
+        guessInput.disabled = disabled;
+        submitBtn.disabled = disabled;
+        submitBtn.className = disabled
+          ? "px-5 sm:px-6 py-3.5 bg-slate-300 text-slate-500 font-extrabold text-sm sm:text-base rounded-xl uppercase tracking-wide whitespace-nowrap cursor-not-allowed"
+          : "px-5 sm:px-6 py-3.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-extrabold text-sm sm:text-base rounded-xl shadow-md transition-all uppercase tracking-wide whitespace-nowrap";
+
+        if (unlimitedFinished) {
+          summary.classList.remove("hidden");
+          document.getElementById("summary-label").textContent = "ACTUAL PRICE";
+          document.getElementById("summary-value").textContent = formatCAD(unlimitedProduct.priceCents);
+          document.getElementById("summary-note").textContent = unlimitedWon
+            ? "🎉 Nailed it! Ready for another Costco Canada item?"
+            : "So close! Try another item below.";
+          postActions.classList.remove("hidden");
+          postActions.classList.add("flex");
+          shareBtn.classList.add("hidden");
+          nextBtn.classList.remove("hidden");
+        }
+      }
+    }
+
+    function renderClassicRows(guesses, container) {
+      if (guesses.length === 0) {
+        container.innerHTML = `<p class="text-center font-receipt text-xs text-slate-400 py-8">Enter your first CAD price guess above...</p>`;
+        return;
+      }
+
+      container.innerHTML = guesses.map((g, idx) => {
+        let badgeClass = "bg-rose-100 text-rose-700 border-rose-200";
+        let squareColor = "bg-rose-500";
+        let statusText = "FAR";
+        let arrow = g.direction === "UP" ? "↑" : "↓";
+
+        if (g.isWin) {
+          badgeClass = "bg-emerald-100 text-emerald-700 border-emerald-300";
+          squareColor = "bg-emerald-500";
+          statusText = "WIN";
+          arrow = "✓";
+        } else if (g.isClose) {
+          badgeClass = "bg-amber-100 text-amber-800 border-amber-300";
+          squareColor = "bg-amber-400";
+          statusText = "CLOSE";
+        }
+
+        return `
+          <div class="animate-print flex items-center justify-between px-3 py-2 rounded-lg border ${badgeClass} font-receipt text-sm">
+            <div class="flex items-center gap-2.5">
+              <span class="w-3 h-3 rounded-sm ${squareColor} shrink-0"></span>
+              <span class="text-xs text-slate-500">#${idx + 1}</span>
+              <span class="font-bold">${formatCAD(g.guessCents)}</span>
+            </div>
+            <div class="flex items-center gap-1.5 font-bold">
+              <span class="text-[11px]">${statusText}</span>
+              <span class="text-base leading-none">${arrow}</span>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderCheckoutRows(items, guesses, container) {
+      if (guesses.length === 0) {
+        container.innerHTML = `<p class="text-center font-receipt text-xs text-slate-400 py-8">Guess the price of item 1 of 5 to start your receipt...</p>`;
+        return;
+      }
+
+      container.innerHTML = guesses.map((g, idx) => {
+        const item = items[idx];
+        const diffFormatted = formatCAD(g.diffCents);
+        const pct = g.diffCents / g.targetCents;
+        const colorClass = pct <= 0.05
+          ? "text-emerald-600"
+          : pct <= 0.25
+          ? "text-amber-600"
+          : "text-rose-600";
+
+        return `
+          <div class="animate-print flex flex-col px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 font-receipt text-xs">
+            <div class="font-sans font-bold text-slate-800 text-xs truncate mb-1">
+              ${item.emoji} ${item.name}
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-slate-500">Guess: <strong class="text-slate-800">${formatCAD(g.guessCents)}</strong></span>
+              <span>Act: <strong>${formatCAD(g.targetCents)}</strong> <span class="font-bold ${colorClass}">(±${diffFormatted})</span></span>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    // =========================================================================
+    // 5. GAMEPLAY HANDLERS
+    // =========================================================================
+    function handleGuess(event) {
+      event.preventDefault();
+      const inputEl = document.getElementById("guess-input");
+      const rawVal = parseFloat(inputEl.value);
+      if (isNaN(rawVal) || rawVal <= 0) {
+        showToast("Enter a valid CAD price", "⚠️");
+        return;
+      }
+
+      const guessCents = toCents(rawVal);
+
+      if (currentMode === "classic") {
+        if (dailyState.classicFinished) return;
+        const targetCents = getDailyClassicProduct(dayNumber).priceCents;
+        const result = evaluateGuess(guessCents, targetCents);
+
+        dailyState.classicGuesses.push({ guessCents, ...result });
+
+        if (result.isWin || dailyState.classicGuesses.length >= MAX_CLASSIC_TRIES) {
+          dailyState.classicFinished = true;
+          dailyState.classicWon = result.isWin;
+
+          // Update persistent stats
+          stats.played += 1;
+          if (result.isWin) {
+            stats.wins += 1;
+            stats.streak += 1;
+            if (stats.streak > stats.maxStreak) stats.maxStreak = stats.streak;
+          } else {
+            stats.streak = 0;
+          }
+          saveStats();
+        }
+        saveDailyState();
+        renderCurrentMode();
+      }
+
+      else if (currentMode === "checkout") {
+        if (dailyState.checkoutFinished) return;
+        const items = getDailyCheckoutProducts(dayNumber);
+        const idx = dailyState.checkoutGuesses.length;
+        const targetCents = items[idx].priceCents;
+        const diffCents = Math.abs(guessCents - targetCents);
+
+        dailyState.checkoutGuesses.push({
+          productIndex: idx,
+          guessCents,
+          targetCents,
+          diffCents
+        });
+        dailyState.checkoutTotalErrorCents += diffCents;
+
+        if (dailyState.checkoutGuesses.length >= 5) {
+          dailyState.checkoutFinished = true;
+          if (
+            stats.bestCheckoutErrorCents === null ||
+            dailyState.checkoutTotalErrorCents < stats.bestCheckoutErrorCents
+          ) {
+            stats.bestCheckoutErrorCents = dailyState.checkoutTotalErrorCents;
+            saveStats();
+          }
+        }
+        saveDailyState();
+        renderCurrentMode();
+      }
+
+      else if (currentMode === "unlimited") {
+        if (unlimitedFinished) return;
+        const targetCents = unlimitedProduct.priceCents;
+        const result = evaluateGuess(guessCents, targetCents);
+
+        unlimitedGuesses.push({ guessCents, ...result });
+
+        if (result.isWin || unlimitedGuesses.length >= MAX_CLASSIC_TRIES) {
+          unlimitedFinished = true;
+          unlimitedWon = result.isWin;
+        }
+        renderCurrentMode();
+      }
+
+      if (!inputEl.disabled) inputEl.focus();
+    }
+
+    function handleNextAction() {
+      // Pick a new random product different from the current one
+      let next = unlimitedProduct;
+      while (next.id === unlimitedProduct.id && PRODUCTS.length > 1) {
+        next = PRODUCTS[Math.floor(Math.random() * PRODUCTS.length)];
+      }
+      unlimitedProduct = next;
+      unlimitedGuesses = [];
+      unlimitedFinished = false;
+      unlimitedWon = false;
+      renderCurrentMode();
+      document.getElementById("guess-input").focus();
+    }
+
+    // =========================================================================
+    // 6. SHARE RESULT (Spoiler-Free Emoji Grid)
+    // =========================================================================
+    function shareResult() {
+      let text = "";
+
+      if (currentMode === "checkout" && dailyState.checkoutFinished) {
+        text = `COSTCODLE.CA Checkout #${dayNumber} 🍁\nTotal Error: ${formatCAD(dailyState.checkoutTotalErrorCents)} CAD\n\n`;
+        const icons = dailyState.checkoutGuesses.map(g => {
+          const pct = g.diffCents / g.targetCents;
+          return pct <= 0.05 ? "🟩" : pct <= 0.25 ? "🟨" : "🟥";
+        }).join("");
+        text += `${icons}\nhttps://costcodle.ca`;
+      } else {
+        const tries = dailyState.classicGuesses.length;
+        const score = dailyState.classicWon ? `${tries}/6` : "X/6";
+        text = `COSTCODLE.CA #${dayNumber} ${score} 🍁\n`;
+        const rows = dailyState.classicGuesses.map(g => {
+          if (g.isWin) return "🟩✓";
+          const sq = g.isClose ? "🟨" : "🟥";
+          const arrow = g.direction === "UP" ? "⬆️" : "⬇️";
+          return `${sq}${arrow}`;
+        }).join("\n");
+        text += `${rows}\n\nPlay daily at COSTCODLE.CA`;
+      }
+
+      // Clipboard copy with iframe-safe fallback
+      const temp = document.createElement("textarea");
+      temp.value = text;
+      temp.style.position = "fixed";
+      temp.style.opacity = "0";
+      document.body.appendChild(temp);
+      temp.select();
+      try {
+        document.execCommand("copy");
+        showToast("Result copied to clipboard!", "📋");
+      } catch (err) {
+        showToast("Could not copy automatically", "⚠️");
+      }
+      document.body.removeChild(temp);
+    }
+
+    // =========================================================================
+    // 7. MODALS, TOAST & COUNTDOWN TIMER
+    // =========================================================================
+    function openModal(id) {
+      if (id === "stats-modal") {
+        document.getElementById("stat-played").textContent = stats.played;
+        const winPct = stats.played > 0 ? Math.round((stats.wins / stats.played) * 100) : 0;
+        document.getElementById("stat-winpct").textContent = `${winPct}%`;
+        document.getElementById("stat-streak").textContent = stats.streak;
+        document.getElementById("stat-maxstreak").textContent = stats.maxStreak;
+        document.getElementById("stat-best-checkout").textContent =
+          stats.bestCheckoutErrorCents !== null ? formatCAD(stats.bestCheckoutErrorCents) : "--";
+      }
+      const el = document.getElementById(id);
+      el.classList.remove("hidden");
+      el.classList.add("flex");
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      el.classList.add("hidden");
+      el.classList.remove("flex");
+    }
+
+    let toastTimeout = null;
+    function showToast(message, icon = "✅") {
+      const toast = document.getElementById("toast");
+      document.getElementById("toast-msg").textContent = message;
+      document.getElementById("toast-icon").textContent = icon;
+      toast.classList.remove("opacity-0");
+      toast.classList.add("opacity-100");
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toast.classList.remove("opacity-100");
+        toast.classList.add("opacity-0");
+      }, 2400);
+    }
+
+    function startCountdown() {
+      const el = document.getElementById("countdown-timer");
+      function tick() {
+        const now = new Date();
+        const nextUTC = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+        const diff = Math.max(0, nextUTC - now.getTime());
+        const h = String(Math.floor(diff / 3600000)).padStart(2, "0");
+        const m = String(Math.floor((diff % 3600000) / 60000)).padStart(2, "0");
+        const s = String(Math.floor((diff % 60000) / 1000)).padStart(2, "0");
+        el.textContent = `${h}:${m}:${s}`;
+      }
+      tick();
+      setInterval(tick, 1000);
+    }
+
+    // Close modals when clicking backdrop
+    ["help-modal", "stats-modal"].forEach(id => {
+      document.getElementById(id).addEventListener("click", (e) => {
+        if (e.target.id === id) closeModal(id);
+      });
+    });
+
+    // Boot
+    window.onload = function () {
+      renderCurrentMode();
+      startCountdown();
+    };
+  </script>
+</body>
+</html>
