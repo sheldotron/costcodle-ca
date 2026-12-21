@@ -407,11 +407,11 @@
               guessCents: Math.round(val * 100)
             });
 
+if (result.actualCents != null) {
+              revealedPrices[result.id] = result.actualCents;
+            }
             checkoutResults.push(result);
             checkoutIdx++;
-            if (result.complete) {
-              revealedPrices = await revealRoundPrices();
-            }
             render();
           });
         }
