@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CostCodle Daily Warehouse Price Game</title>
+  <title>COSTCODLE.CA — Daily Warehouse Price Game</title>
   <style>
     :root {
       --red: #e31837;
@@ -34,7 +34,6 @@
       border-radius: 6px;
       box-shadow: 0 10px 25px rgba(15, 23, 42, 0.12);
       padding: 20px 18px 24px;
-      position: relative;
     }
     .header {
       text-align: center;
@@ -52,11 +51,7 @@
     }
     .brand .red { color: var(--red); }
     .brand .blue { color: var(--blue); }
-    .sub {
-      font-size: 0.72rem;
-      color: var(--muted);
-      margin-top: 4px;
-    }
+    .sub { font-size: 0.72rem; color: var(--muted); margin-top: 4px; }
     .modes {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -85,12 +80,7 @@
       color: var(--muted);
       margin-bottom: 10px;
     }
-    .item-list {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      margin-bottom: 14px;
-    }
+    .item-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
     .item-row {
       display: flex;
       align-items: center;
@@ -108,15 +98,9 @@
       border-left: 6px solid var(--blue);
       background: linear-gradient(90deg, #fef9c3 0%, #eff6ff 100%);
       box-shadow: 0 4px 12px rgba(0, 96, 169, 0.16);
-      transform: translateY(-1px);
     }
-    .item-row.done { opacity: 0.85; background: #fff; }
-    .item-icon {
-      font-size: 1.5rem;
-      width: 34px;
-      text-align: center;
-      flex-shrink: 0;
-    }
+    .item-row.done { opacity: 0.9; background: #fff; }
+    .item-icon { font-size: 1.5rem; width: 34px; text-align: center; flex-shrink: 0; }
     .item-info { flex: 1; min-width: 0; }
     .item-name { font-size: 0.82rem; font-weight: 700; line-height: 1.25; }
     .item-meta { font-size: 0.68rem; color: var(--muted); margin-top: 2px; }
@@ -128,16 +112,11 @@
       border-radius: 3px;
       color: #fff;
       text-transform: uppercase;
-      letter-spacing: 0.04em;
     }
-    .badge.now { background: var(--blue); animation: pulse 1.6s infinite; }
+    .badge.now { background: var(--blue); }
     .badge.win { background: var(--win); }
     .badge.close { background: var(--close); }
     .badge.miss { background: var(--miss); }
-    @keyframes pulse {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.65; }
-    }
     .active-banner {
       background: #eff6ff;
       border: 1px solid #bfdbfe;
@@ -150,15 +129,8 @@
       align-items: center;
       gap: 6px;
     }
-    .input-row {
-      display: flex;
-      gap: 8px;
-      margin-bottom: 10px;
-    }
-    .input-wrap {
-      position: relative;
-      flex: 1;
-    }
+    .input-row { display: flex; gap: 8px; margin-bottom: 10px; }
+    .input-wrap { position: relative; flex: 1; }
     .input-wrap span {
       position: absolute;
       left: 10px;
@@ -198,12 +170,7 @@
       font-size: 0.8rem;
       text-align: center;
     }
-    .history {
-      margin-top: 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 5px;
-    }
+    .history { margin-top: 10px; display: flex; flex-direction: column; gap: 5px; }
     .guess-pill {
       display: flex;
       justify-content: space-between;
@@ -242,9 +209,9 @@
           <rect x="6" y="34" width="52" height="16" rx="2" fill="#cbd5e1" stroke="#1e293b" stroke-width="2.5"/>
           <rect x="24" y="40" width="16" height="4" rx="2" fill="#1e293b"/>
         </svg>
-        <span><span class="red">COSTCO</span><span class="blue">DLE</span></span>
+        <span><span class="red">COSTCO</span><span class="blue">DLE</span>.CA</span>
       </div>
-      <div class="sub">WHOLESALE CANADA • PRICES CHECKED SERVER-SIDE</div>
+      <div class="sub">WHOLESALE CANADA • ROUND-END PRICE REVEAL</div>
     </div>
 
     <div class="modes">
@@ -257,19 +224,22 @@
     <div id="game-area"></div>
 
     <div class="footer">
-      Prices verified via Cloudflare Worker API (Dec 2026 Costco.ca online &amp; warehouse estimates).
+      Prices locked until round completion via Cloudflare Worker API.
     </div>
   </div>
 
   <script>
-    // 🔧 PASTE YOUR CLOUDFLARE WORKER URL HERE (no trailing slash)
     const API_BASE = "https://costcodle-api.sheldonrodrigues-d9e.workers.dev";
 
     let CATALOG = [];
     let currentMode = "checkout";
+    let roundToken = null;
+    let revealedPrices = {};
+
     let checkoutCart = [];
     let checkoutIdx = 0;
     let checkoutResults = [];
+
     let singleItem = null;
     let singleGuesses = [];
     let singleDone = false;
@@ -292,8 +262,7 @@
       const pool = [...CATALOG];
       const cart = [];
       for (let i = 0; i < 5 && pool.length; i++) {
-        const idx = Math.floor(rng() * pool.length);
-        cart.push(pool.splice(idx, 1)[0]);
+        cart.push(pool.splice(Math.floor(rng() * pool.length), 1)[0]);
       }
       return cart;
     }
@@ -314,18 +283,21 @@
         if (!res.ok) throw new Error("API error");
         const data = await res.json();
         CATALOG = data.items;
-        statusEl.textContent = `${CATALOG.length} items loaded securely`;
+        statusEl.textContent = `${CATALOG.length} items loaded • origin locked`;
         startMode(currentMode);
-      } catch (err) {
-        statusEl.textContent = "Could not reach Worker API. Check API_BASE in index.html.";
+      } catch {
+        statusEl.textContent = "Could not reach Worker API (check Origin & API_BASE).";
       }
     }
 
     function startMode(mode) {
       currentMode = mode;
+      roundToken = null;
+      revealedPrices = {};
       document.querySelectorAll(".mode-btn").forEach((btn) => {
         btn.classList.toggle("active", btn.dataset.mode === mode);
       });
+
       if (mode === "checkout") {
         checkoutCart = pickCheckoutCart();
         checkoutIdx = 0;
@@ -342,14 +314,28 @@
       render();
     }
 
-    async function checkGuessOnServer(id, guessCents, reveal) {
+    async function submitGuess(payload) {
       const res = await fetch(`${API_BASE}/guess`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, guessCents, reveal })
+        body: JSON.stringify({ ...payload, token: roundToken })
       });
-      if (!res.ok) throw new Error("Guess check failed");
-      return await res.json();
+      if (!res.ok) throw new Error("Guess failed");
+      const data = await res.json();
+      roundToken = data.token;
+      return data;
+    }
+
+    async function revealRoundPrices() {
+      if (!roundToken) return {};
+      const res = await fetch(`${API_BASE}/reveal`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: roundToken })
+      });
+      if (!res.ok) return {};
+      const data = await res.json();
+      return data.prices || {};
     }
 
     function render() {
@@ -357,16 +343,18 @@
       if (!CATALOG.length) return;
 
       if (currentMode === "checkout") {
+        const isDone = checkoutIdx >= checkoutCart.length;
         const rows = checkoutCart.map((item, i) => {
           const res = checkoutResults[i];
-          const isActive = i === checkoutIdx && checkoutIdx < checkoutCart.length;
+          const isActive = i === checkoutIdx && !isDone;
           const cls = res ? "done" : isActive ? "active" : "upcoming";
           let right = "";
           if (res) {
+            const actual = revealedPrices[item.id];
             const diffStr = res.diffCents === 0 ? "Exact!" : `${res.diffCents > 0 ? "+" : "-"}${fmt(Math.abs(res.diffCents))}`;
             right = `<div style="text-align:right;font-size:0.72rem;">
               <span class="badge ${res.status.toLowerCase()}">${res.status}</span>
-              <div style="margin-top:2px;font-weight:700;">${fmt(res.actualCents)}</div>
+              <div style="margin-top:2px;font-weight:700;">${actual != null ? fmt(actual) : "HIDDEN"}</div>
               <div style="color:var(--muted);">${diffStr}</div>
             </div>`;
           } else if (isActive) {
@@ -383,7 +371,7 @@
         }).join("");
 
         let controls = "";
-        if (checkoutIdx < checkoutCart.length) {
+        if (!isDone) {
           const cur = checkoutCart[checkoutIdx];
           controls = `
             <div class="active-banner">${checkoutIdx + 1}/5 ${cur.icon} <span>${cur.name}</span></div>
@@ -393,7 +381,7 @@
             </form>`;
         } else {
           const wins = checkoutResults.filter((r) => r.status === "WIN").length;
-          const totalActual = checkoutResults.reduce((s, r) => s + r.actualCents, 0);
+          const totalActual = checkoutCart.reduce((s, item) => s + (revealedPrices[item.id] || 0), 0);
           const totalGuess = checkoutResults.reduce((s, r) => s + r.guessCents, 0);
           controls = `<div class="summary">
             <div style="font-weight:900;font-size:1rem;margin-bottom:4px;">Checkout Complete: ${wins}/5 WINs</div>
@@ -403,8 +391,7 @@
         }
 
         area.innerHTML = `<div class="item-list">${rows}</div>${controls}`;
-        if (checkoutIdx < checkoutCart.length) {
-          document.getElementById(`row-${checkoutIdx}`)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        if (!isDone) {
           document.getElementById("guess-form")?.addEventListener("submit", async (e) => {
             e.preventDefault();
             const val = parseFloat(document.getElementById("price-input").value);
@@ -412,9 +399,19 @@
             const btn = document.getElementById("submit-btn");
             btn.disabled = true;
             btn.textContent = "...";
-            const result = await checkGuessOnServer(checkoutCart[checkoutIdx].id, Math.round(val * 100), true);
+
+            const result = await submitGuess({
+              mode: "checkout",
+              itemIds: checkoutCart.map((c) => c.id),
+              id: checkoutCart[checkoutIdx].id,
+              guessCents: Math.round(val * 100)
+            });
+
             checkoutResults.push(result);
             checkoutIdx++;
+            if (result.complete) {
+              revealedPrices = await revealRoundPrices();
+            }
             render();
           });
         }
@@ -435,11 +432,12 @@
           </form>`;
         } else {
           const last = singleGuesses[singleGuesses.length - 1];
+          const actual = revealedPrices[singleItem.id];
           const msg = last.status === "WIN" ? "Nice guess! You got it!" : "Out of guesses!";
           controls = `<div class="summary">
             <div style="font-weight:900;font-size:1rem;margin-bottom:4px;">${msg}</div>
-            <div>Actual Price: <b>${fmt(last.actualCents)}</b></div>
-            <button class="btn secondary" onclick="startMode('${currentMode === "classic" ? "unlimited" : "unlimited"}')">Next Item</button>
+            <div>Actual Price: <b>${actual != null ? fmt(actual) : "HIDDEN"}</b></div>
+            <button class="btn secondary" onclick="startMode('unlimited')">Next Item</button>
           </div>`;
         }
 
@@ -462,10 +460,19 @@
             const btn = document.getElementById("submit-btn");
             btn.disabled = true;
             btn.textContent = "...";
-            const isLast = singleGuesses.length + 1 >= 6;
-            const result = await checkGuessOnServer(singleItem.id, Math.round(val * 100), isLast);
+
+            const result = await submitGuess({
+              mode: currentMode,
+              itemIds: [singleItem.id],
+              id: singleItem.id,
+              guessCents: Math.round(val * 100)
+            });
+
             singleGuesses.push(result);
-            if (result.status === "WIN" || isLast) singleDone = true;
+            if (result.complete) {
+              singleDone = true;
+              revealedPrices = await revealRoundPrices();
+            }
             render();
           });
         }
