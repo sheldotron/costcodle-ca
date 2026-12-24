@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>COSTCODLE — Daily Warehouse Price Game</title>
+  <title>COSTCODLE.CA — Daily Warehouse Price Game</title>
   <style>
     :root {
       --red: #e31837;
@@ -34,6 +34,7 @@
       border-radius: 6px;
       box-shadow: 0 10px 25px rgba(15, 23, 42, 0.12);
       padding: 20px 18px 24px;
+      position: relative;
     }
     .header {
       text-align: center;
@@ -162,7 +163,12 @@
       color: #fff;
     }
     .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-    .btn.secondary { background: var(--ink); width: 100%; margin-top: 6px; }
+    .btn.share {
+      background: var(--win);
+      width: 100%;
+      margin-top: 10px;
+    }
+    .btn.secondary { background: var(--ink); width: 100%; margin-top: 8px; }
     .summary {
       border-top: 2px dashed #94a3b8;
       padding-top: 12px;
@@ -188,6 +194,27 @@
       color: var(--muted);
       text-align: center;
     }
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+      z-index: 100;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
   </style>
 </head>
 <body>
@@ -209,9 +236,9 @@
           <rect x="6" y="34" width="52" height="16" rx="2" fill="#cbd5e1" stroke="#1e293b" stroke-width="2.5"/>
           <rect x="24" y="40" width="16" height="4" rx="2" fill="#1e293b"/>
         </svg>
-        <span><span class="red">COSTCO</span><span class="blue">DLE</span>CANADA</span>
+        <span><span class="red">COSTCO</span><span class="blue">DLE</span>.CA</span>
       </div>
-      <div class="sub"></div>
+      <div class="sub">WHOLESALE CANADA • DAILY PRICE GAME</div>
     </div>
 
     <div class="modes">
@@ -224,9 +251,11 @@
     <div id="game-area"></div>
 
     <div class="footer">
-      Prices locked until round completion via Cloudflare Worker API.
+      Prices checked server-side via Cloudflare Worker API.
     </div>
   </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script>
     const API_BASE = "https://costcodle-api.sheldonrodrigues-d9e.workers.dev";
@@ -245,6 +274,42 @@
     let singleDone = false;
 
     const fmt = (cents) => `$${(cents / 100).toFixed(2)}`;
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(showToast.timer);
+      showToast.timer = setTimeout(() => t.classList.remove("show"), 2000);
+    }
+
+    async function shareText(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast("Copied results to clipboard!");
+      } catch {
+        // Fallback for older mobile browsers / restricted clipboard contexts
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        try {
+          document.execCommand("copy");
+          showToast("Copied results to clipboard!");
+        } catch {
+          showToast("Couldn't copy results");
+        }
+        document.body.removeChild(ta);
+      }
+    }
+
+    function dayLabel() {
+      const now = new Date();
+      return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}-${String(now.getUTCDate()).padStart(2, "0")}`;
+    }
 
     function seededRandom(seed) {
       let s = seed % 2147483647;
@@ -283,7 +348,7 @@
         if (!res.ok) throw new Error("API error");
         const data = await res.json();
         CATALOG = data.items;
-        statusEl.textContent = `${CATALOG.length} items loaded • origin locked`;
+        statusEl.textContent = `${CATALOG.length} items loaded • ${dayLabel()}`;
         startMode(currentMode);
       } catch {
         statusEl.textContent = "Could not reach Worker API (check Origin & API_BASE).";
@@ -338,6 +403,32 @@
       return data.prices || {};
     }
 
+    function buildCheckoutShareText() {
+      const wins = checkoutResults.filter((r) => r.status === "WIN").length;
+      const totalOff = checkoutResults.reduce((s, r) => s + Math.abs(r.diffCents), 0);
+      const rows = checkoutResults.map((r) => {
+        const sq = r.status === "WIN" ? "🟩" : r.status === "CLOSE" ? "🟨" : "🟥";
+        const diff = r.diffCents === 0 ? "Exact!" : `${r.diffCents > 0 ? "+" : "-"}${fmt(Math.abs(r.diffCents))}`;
+        return `${sq} ${diff}`;
+      }).join("\n");
+      const url = `${location.origin}${location.pathname}`;
+      return `COSTCODLE.CA Checkout (${dayLabel()})\n${wins}/5 WINs • Total off: ${fmt(totalOff)}\n${rows}\n${url}`;
+    }
+
+    function buildSingleShareText() {
+      const last = singleGuesses[singleGuesses.length - 1];
+      const won = last && last.status === "WIN";
+      const label = currentMode === "classic" ? `Classic (${dayLabel()})` : `Unlimited`;
+      const score = won ? `${singleGuesses.length}/6` : `X/6`;
+      const rows = singleGuesses.map((g) => {
+        const sq = g.status === "WIN" ? "🟩" : g.status === "CLOSE" ? "🟨" : "⬜";
+        const arrow = g.direction === "EXACT" ? "✅" : g.direction === "HIGH" ? "⬇️" : "⬆️";
+        return `${sq}${arrow}`;
+      }).join("\n");
+      const url = `${location.origin}${location.pathname}`;
+      return `COSTCODLE.CA ${label} ${score}\n${rows}\n${url}`;
+    }
+
     function render() {
       const area = document.getElementById("game-area");
       if (!CATALOG.length) return;
@@ -386,12 +477,14 @@
           controls = `<div class="summary">
             <div style="font-weight:900;font-size:1rem;margin-bottom:4px;">Checkout Complete: ${wins}/5 WINs</div>
             <div>Your Total: <b>${fmt(totalGuess)}</b> • Actual: <b>${fmt(totalActual)}</b></div>
+            <button class="btn share" id="share-btn">SHARE RESULTS</button>
             <button class="btn secondary" onclick="startMode('unlimited')">Play Unlimited</button>
           </div>`;
         }
 
         area.innerHTML = `<div class="item-list">${rows}</div>${controls}`;
         if (!isDone) {
+          document.getElementById(`row-${checkoutIdx}`)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
           document.getElementById("guess-form")?.addEventListener("submit", async (e) => {
             e.preventDefault();
             const val = parseFloat(document.getElementById("price-input").value);
@@ -407,12 +500,19 @@
               guessCents: Math.round(val * 100)
             });
 
-if (result.actualCents != null) {
+            if (result.actualCents != null) {
               revealedPrices[result.id] = result.actualCents;
             }
             checkoutResults.push(result);
             checkoutIdx++;
+            if (result.complete && Object.keys(revealedPrices).length < checkoutCart.length) {
+              revealedPrices = { ...revealedPrices, ...(await revealRoundPrices()) };
+            }
             render();
+          });
+        } else {
+          document.getElementById("share-btn")?.addEventListener("click", () => {
+            shareText(buildCheckoutShareText());
           });
         }
       } else {
@@ -437,6 +537,7 @@ if (result.actualCents != null) {
           controls = `<div class="summary">
             <div style="font-weight:900;font-size:1rem;margin-bottom:4px;">${msg}</div>
             <div>Actual Price: <b>${actual != null ? fmt(actual) : "HIDDEN"}</b></div>
+            <button class="btn share" id="share-btn">SHARE RESULTS</button>
             <button class="btn secondary" onclick="startMode('unlimited')">Next Item</button>
           </div>`;
         }
@@ -468,12 +569,21 @@ if (result.actualCents != null) {
               guessCents: Math.round(val * 100)
             });
 
+            if (result.actualCents != null) {
+              revealedPrices[result.id] = result.actualCents;
+            }
             singleGuesses.push(result);
             if (result.complete) {
               singleDone = true;
-              revealedPrices = await revealRoundPrices();
+              if (revealedPrices[singleItem.id] == null) {
+                revealedPrices = { ...revealedPrices, ...(await revealRoundPrices()) };
+              }
             }
             render();
+          });
+        } else {
+          document.getElementById("share-btn")?.addEventListener("click", () => {
+            shareText(buildSingleShareText());
           });
         }
       }
